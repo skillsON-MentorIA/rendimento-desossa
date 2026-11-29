@@ -33,7 +33,8 @@ import {
   Cell,
   Line,
   ComposedChart,
-  LabelList
+  LabelList,
+  ReferenceLine
 } from 'recharts';
 import { useApp } from '../context/AppContext';
 import { calculateSummary, calculateEffectiveDailyWorkforce, formatCurrency, formatKg, formatPct, formatWeightNum } from '../utils/calculations';
@@ -80,14 +81,55 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return start || end || 'Todo o Período';
   }, [filters.startDate, filters.endDate]);
 
-  // Prepare weekly chart data by date (from Monday to Saturday)
+  // Active week bounds (Monday to Sunday) for daily view mode
+  const activeWeekRange = React.useMemo(() => {
+    const anchor = filters.date || availableDates[0];
+    if (!anchor) return null;
+    const d = new Date(anchor + 'T12:00:00');
+    if (Number.isNaN(d.getTime())) return null;
+    const day = d.getDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+    const diffToMonday = day === 0 ? -6 : 1 - day;
+    const monday = new Date(d);
+    monday.setDate(d.getDate() + diffToMonday);
+    const sunday = new Date(monday);
+    sunday.setDate(monday.getDate() + 6);
+    const toIso = (dt: Date) =>
+      `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    return { start: toIso(monday), end: toIso(sunday) };
+  }, [filters.date, availableDates]);
+
+  const activeMonthDisplay = React.useMemo(() => {
+    if (!filters.month || !filters.month.includes('-')) return filters.month || '';
+    const [ano, mes] = filters.month.split('-');
+    const mesNome = new Date(Number(ano), Number(mes) - 1, 1).toLocaleString('pt-BR', { month: 'long' });
+    return `${mesNome.toUpperCase()} / ${ano}`;
+  }, [filters.month]);
+
+  // Prepare weekly/period chart data strictly following the selected period and active filters
   const weeklyData = React.useMemo(() => {
-    // Filter records according to active line filter (if ALL, strictly consolidate bovine DT, TR, CT)
     const baseRecords = records.filter((r) => {
+      // 1. Line filter (if ALL, strictly consolidate bovine DT, TR, CT)
       if (filters.type === 'ALL') {
-        return r.type !== 'SUINO';
+        if (r.type === 'SUINO') return false;
+      } else if (r.type !== filters.type) {
+        return false;
       }
-      return r.type === filters.type;
+
+      // 2. Shift & operator filters
+      if (filters.shift !== 'ALL' && r.shift !== filters.shift) return false;
+      if (filters.operator !== 'ALL' && r.responsibleOperator !== filters.operator) return false;
+
+      // 3. Period filter strictly aligned with active viewMode
+      if (filters.viewMode === 'period') {
+        if (filters.startDate && r.date < filters.startDate) return false;
+        if (filters.endDate && r.date > filters.endDate) return false;
+      } else if (filters.viewMode === 'accumulated') {
+        if (filters.month && !r.date.startsWith(filters.month)) return false;
+      } else if (filters.viewMode === 'daily' && activeWeekRange) {
+        if (r.date < activeWeekRange.start || r.date > activeWeekRange.end) return false;
+      }
+
+      return true;
     });
 
     const sorted = [...baseRecords].sort((a, b) => a.date.localeCompare(b.date));
@@ -173,7 +215,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         productivityKgPerPerson: Number(productivityKgPerPerson.toFixed(1)),
       };
     });
-  }, [records, filters.type]);
+  }, [records, filters.type, filters.shift, filters.operator, filters.viewMode, filters.startDate, filters.endDate, filters.month, activeWeekRange]);
 
   // Specific subsets for DT, TR, CT and SU dynamic comparisons
   const dtRecords = useMemo(() => filteredRecords.filter((r) => r.type === 'DIANTEIRO'), [filteredRecords]);
@@ -828,7 +870,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </h3>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Acompanhamento dia a dia da performance dos lotes processados na semana
+              {filters.viewMode === 'daily' && activeWeekRange
+                ? `Acompanhamento dia a dia da semana de ${activeWeekRange.start.split('-').reverse().join('/')} a ${activeWeekRange.end.split('-').reverse().join('/')}`
+                : filters.viewMode === 'period'
+                ? `Acompanhamento dia a dia no período selecionado: ${periodDisplayRange}`
+                : `Acompanhamento dia a dia do mês selecionado: ${activeMonthDisplay}`}
             </p>
           </div>
 
@@ -878,118 +924,146 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Chart Canvas */}
-        <div className="h-72 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            {weeklyMetric === 'rendimento' ? (
-              <BarChart data={weeklyData} margin={{ top: 22, right: 20, left: 0, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                <XAxis dataKey="diaSemana" tick={{ fontSize: 11, fill: '#475569' }} />
-                <YAxis domain={[60, 105]} tick={{ fontSize: 11, fill: '#475569' }} unit="%" />
-                <Tooltip
-                  formatter={(value: any) => [`${value}%`, '']}
-                  contentStyle={{ backgroundColor: '#0f172a', borderRadius: '8px', color: '#fff', fontSize: '12px' }}
-                />
-                <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-                <Bar dataKey="deboningYieldNetPct" name="Rend. Desossa (Carnes/Carcaça %)" fill="#059669" radius={[4, 4, 0, 0]}>
-                  <LabelList
-                    dataKey="deboningYieldNetPct"
-                    position="top"
-                    formatter={(val: any) => `${Number(val).toFixed(1)}%`}
-                    style={{ fontSize: '10px', fontWeight: 'bold', fill: '#047857' }}
+        {weeklyData.length === 0 ? (
+          <div className="h-72 w-full flex flex-col items-center justify-center text-slate-500 text-xs border border-dashed border-slate-200 rounded-lg bg-slate-50/50">
+            <BarChart3 className="w-6 h-6 text-slate-400 mb-2" />
+            <span>Nenhum lote encontrado para o período e filtros selecionados.</span>
+          </div>
+        ) : (
+          <div className="h-72 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              {weeklyMetric === 'rendimento' ? (
+                <BarChart data={weeklyData} margin={{ top: 22, right: 20, left: 0, bottom: 20 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                  <XAxis dataKey="diaSemana" tick={{ fontSize: 11, fill: '#475569' }} />
+                  <YAxis domain={[60, 105]} tick={{ fontSize: 11, fill: '#475569' }} unit="%" />
+                  <Tooltip
+                    formatter={(value: any) => [`${value}%`, '']}
+                    contentStyle={{ backgroundColor: '#0f172a', borderRadius: '8px', color: '#fff', fontSize: '12px' }}
                   />
-                </Bar>
-                <Bar dataKey="totalYieldPct" name="Rend. Bruto Total PA (%)" fill="#2563eb" radius={[4, 4, 0, 0]}>
-                  <LabelList
-                    dataKey="totalYieldPct"
-                    position="top"
-                    formatter={(val: any) => `${Number(val).toFixed(1)}%`}
-                    style={{ fontSize: '10px', fontWeight: 'bold', fill: '#1d4ed8' }}
-                  />
-                </Bar>
-              </BarChart>
-            ) : weeklyMetric === 'produtividade' ? (
-              <BarChart data={weeklyData} margin={{ top: 22, right: 20, left: 0, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                <XAxis dataKey="diaSemana" tick={{ fontSize: 11, fill: '#475569' }} />
-                <YAxis domain={[500, 1000]} tick={{ fontSize: 11, fill: '#475569' }} unit=" kg" />
-                <Tooltip
-                  formatter={(value: any) => [`${value} kg/pessoa`, 'Produtividade']}
-                  contentStyle={{ backgroundColor: '#0f172a', borderRadius: '8px', color: '#fff', fontSize: '12px' }}
-                />
-                <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-                <Bar dataKey="productivityKgPerPerson" name="Kg / Pessoa" fill="#2563eb" radius={[4, 4, 0, 0]}>
-                  {weeklyData.map((_entry, index) => (
-                    <Cell
-                      key={`cell-${index}`}
-                      fill="#2563eb"
+                  <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
+                  <Bar dataKey="deboningYieldNetPct" name="Rend. Desossa (Carnes/Carcaça %)" fill="#059669" radius={[4, 4, 0, 0]}>
+                    <LabelList
+                      dataKey="deboningYieldNetPct"
+                      position="top"
+                      formatter={(val: any) => `${Number(val).toFixed(1)}%`}
+                      style={{ fontSize: '10px', fontWeight: 'bold', fill: '#047857' }}
                     />
-                  ))}
-                  <LabelList
-                    dataKey="productivityKgPerPerson"
-                    position="top"
-                    formatter={(val: any) => `${Math.round(Number(val))} kg`}
-                    style={{ fontSize: '10px', fontWeight: 'bold', fill: '#0f172a' }}
-                  />
-                </Bar>
-              </BarChart>
-            ) : weeklyMetric === 'quebra' ? (
-              <BarChart data={weeklyData} margin={{ top: 22, right: 20, left: 0, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                <XAxis dataKey="diaSemana" tick={{ fontSize: 11, fill: '#475569' }} />
-                <YAxis domain={[0, 2.2]} tick={{ fontSize: 11, fill: '#475569' }} unit="%" />
-                <Tooltip
-                  formatter={(value: any) => [`${value}%`, 'Quebra / Perda']}
-                  contentStyle={{ backgroundColor: '#0f172a', borderRadius: '8px', color: '#fff', fontSize: '12px' }}
-                />
-                <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-                <Bar dataKey="lossPct" name="Quebra Apurada (%)" fill="#e11d48" radius={[4, 4, 0, 0]}>
-                  {weeklyData.map((entry, index) => (
-                    <Cell
-                      key={`cell-loss-${index}`}
-                      fill={entry.lossPct <= TARGET_LOSS_MAX ? '#059669' : '#e11d48'}
+                  </Bar>
+                  <Bar dataKey="totalYieldPct" name="Rend. Bruto Total PA (%)" fill="#2563eb" radius={[4, 4, 0, 0]}>
+                    <LabelList
+                      dataKey="totalYieldPct"
+                      position="top"
+                      formatter={(val: any) => `${Number(val).toFixed(1)}%`}
+                      style={{ fontSize: '10px', fontWeight: 'bold', fill: '#1d4ed8' }}
                     />
-                  ))}
-                  <LabelList
-                    dataKey="lossPct"
-                    position="top"
-                    formatter={(val: any) => `${Number(val).toFixed(2)}%`}
-                    style={{ fontSize: '10px', fontWeight: 'bold', fill: '#be123c' }}
+                  </Bar>
+                </BarChart>
+              ) : weeklyMetric === 'produtividade' ? (
+                <BarChart data={weeklyData} margin={{ top: 22, right: 20, left: 0, bottom: 20 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                  <XAxis dataKey="diaSemana" tick={{ fontSize: 11, fill: '#475569' }} />
+                  <YAxis domain={[500, 1000]} tick={{ fontSize: 11, fill: '#475569' }} unit=" kg" />
+                  <Tooltip
+                    formatter={(value: any) => [`${value} kg/pessoa`, 'Produtividade']}
+                    contentStyle={{ backgroundColor: '#0f172a', borderRadius: '8px', color: '#fff', fontSize: '12px' }}
                   />
-                </Bar>
-              </BarChart>
-            ) : (
-              <BarChart data={weeklyData} margin={{ top: 22, right: 20, left: 10, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                <XAxis dataKey="diaSemana" tick={{ fontSize: 11, fill: '#475569' }} />
-                <YAxis
-                  tick={{ fontSize: 11, fill: '#475569' }}
-                  tickFormatter={(val) => `R$ ${(val / 1000).toFixed(0)}k`}
-                />
-                <Tooltip
-                  formatter={(value: any) => [formatCurrency(value), '']}
-                  contentStyle={{ backgroundColor: '#0f172a', borderRadius: '8px', color: '#fff', fontSize: '12px' }}
-                />
-                <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-                <Bar dataKey="grossProfitValue" name="Margem Bruta (R$)" fill="#059669" radius={[4, 4, 0, 0]}>
-                  <LabelList
-                    dataKey="grossProfitValue"
-                    position="top"
-                    formatter={(val: any) => `R$ ${(Number(val) / 1000).toFixed(0)}k`}
-                    style={{ fontSize: '10px', fontWeight: 'bold', fill: '#047857' }}
+                  <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
+                  <Bar dataKey="productivityKgPerPerson" name="Kg / Pessoa" fill="#2563eb" radius={[4, 4, 0, 0]}>
+                    {weeklyData.map((_entry, index) => (
+                      <Cell
+                        key={`cell-${index}`}
+                        fill="#2563eb"
+                      />
+                    ))}
+                    <LabelList
+                      dataKey="productivityKgPerPerson"
+                      position="top"
+                      formatter={(val: any) => `${Math.round(Number(val))} kg`}
+                      style={{ fontSize: '10px', fontWeight: 'bold', fill: '#0f172a' }}
+                    />
+                  </Bar>
+                </BarChart>
+              ) : weeklyMetric === 'quebra' ? (
+                <BarChart data={weeklyData} margin={{ top: 22, right: 20, left: 0, bottom: 20 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                  <XAxis dataKey="diaSemana" tick={{ fontSize: 11, fill: '#475569' }} />
+                  <YAxis domain={[0, 2.2]} tick={{ fontSize: 11, fill: '#475569' }} unit="%" />
+                  <Tooltip
+                    formatter={(value: any) => [`${value}%`, 'Quebra / Perda']}
+                    contentStyle={{ backgroundColor: '#0f172a', borderRadius: '8px', color: '#fff', fontSize: '12px' }}
                   />
-                </Bar>
-                <Bar dataKey="custoCarcaça" name="Custo Carcaça (R$)" fill="#94a3b8" radius={[4, 4, 0, 0]}>
-                  <LabelList
-                    dataKey="custoCarcaça"
-                    position="top"
-                    formatter={(val: any) => `R$ ${(Number(val) / 1000).toFixed(0)}k`}
-                    style={{ fontSize: '10px', fontWeight: 'bold', fill: '#475569' }}
+                  <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
+                  <Bar dataKey="lossPct" name="Quebra Apurada (%)" fill="#e11d48" radius={[4, 4, 0, 0]}>
+                    {weeklyData.map((entry, index) => (
+                      <Cell
+                        key={`cell-loss-${index}`}
+                        fill={entry.lossPct <= TARGET_LOSS_MAX ? '#059669' : '#e11d48'}
+                      />
+                    ))}
+                    <LabelList
+                      dataKey="lossPct"
+                      position="top"
+                      formatter={(val: any) => `${Number(val).toFixed(2)}%`}
+                      style={{ fontSize: '10px', fontWeight: 'bold', fill: '#be123c' }}
+                    />
+                  </Bar>
+                </BarChart>
+              ) : (
+                <BarChart data={weeklyData} margin={{ top: 24, right: 20, left: 10, bottom: 28 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                  <XAxis dataKey="diaSemana" tick={{ fontSize: 11, fill: '#475569' }} />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: '#475569' }}
+                    tickFormatter={(val) => {
+                      const n = Number(val);
+                      const sign = n < 0 ? '-' : '';
+                      const abs = Math.abs(n);
+                      return abs >= 1000
+                        ? `${sign}R$ ${(abs / 1000).toFixed(0)}k`
+                        : `${sign}R$ ${abs.toFixed(0)}`;
+                    }}
                   />
-                </Bar>
-              </BarChart>
-            )}
-          </ResponsiveContainer>
-        </div>
+                  <ReferenceLine y={0} stroke="#64748b" strokeWidth={1.5} />
+                  <Tooltip
+                    formatter={(value: any) => [formatCurrency(value), '']}
+                    contentStyle={{ backgroundColor: '#0f172a', borderRadius: '8px', color: '#fff', fontSize: '12px' }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
+                  <Bar dataKey="grossProfitValue" name="Margem Bruta (R$ — Verde: Lucro / Vermelho: Prejuízo)" fill="#059669" radius={4}>
+                    {weeklyData.map((entry, index) => (
+                      <Cell
+                        key={`cell-margin-${index}`}
+                        fill={entry.grossProfitValue < 0 ? '#dc2626' : '#059669'}
+                      />
+                    ))}
+                    <LabelList
+                      dataKey="grossProfitValue"
+                      position="top"
+                      formatter={(val: any) => {
+                        const n = Number(val);
+                        const sign = n < 0 ? '-' : '';
+                        const abs = Math.abs(n);
+                        return abs >= 1000
+                          ? `${sign}R$ ${(abs / 1000).toFixed(0)}k`
+                          : `${sign}R$ ${abs.toFixed(0)}`;
+                      }}
+                      style={{ fontSize: '10px', fontWeight: 'bold' }}
+                    />
+                  </Bar>
+                  <Bar dataKey="custoCarcaça" name="Custo Carcaça (R$)" fill="#94a3b8" radius={[4, 4, 0, 0]}>
+                    <LabelList
+                      dataKey="custoCarcaça"
+                      position="top"
+                      formatter={(val: any) => `R$ ${(Number(val) / 1000).toFixed(0)}k`}
+                      style={{ fontSize: '10px', fontWeight: 'bold', fill: '#475569' }}
+                    />
+                  </Bar>
+                </BarChart>
+              )}
+            </ResponsiveContainer>
+          </div>
+        )}
       </div>
 
       {/* Two Columns: Segmentos Dianteiro/Traseiro & Balanço de Subprodutos */}

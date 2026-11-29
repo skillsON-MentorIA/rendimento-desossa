@@ -874,17 +874,27 @@ export const ExecutiveMobileView: React.FC<ExecutiveMobileViewProps> = ({ onBack
             </div>
 
             {/* 8) MARGEM DE LUCRO */}
-            <div className="bg-zinc-950 border border-zinc-800 hover:border-emerald-500/50 rounded-2xl p-3 flex flex-col justify-between transition-all">
+            <div className={`bg-zinc-950 border rounded-2xl p-3 flex flex-col justify-between transition-all ${
+              summary.avgProfitMarginPct < 0 || summary.totalGrossProfitValue < 0
+                ? 'border-rose-500/50 hover:border-rose-400'
+                : 'border-zinc-800 hover:border-emerald-500/50'
+            }`}>
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase text-zinc-400">8. MARGEM LUCRO</span>
-                <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
+                <DollarSign className={`w-3.5 h-3.5 ${
+                  summary.avgProfitMarginPct < 0 || summary.totalGrossProfitValue < 0 ? 'text-rose-400' : 'text-emerald-400'
+                }`} />
               </div>
               <div className="my-1.5">
-                <p className="text-sm sm:text-base font-black text-emerald-400 tracking-tight leading-none">
+                <p className={`text-sm sm:text-base font-black tracking-tight leading-none ${
+                  summary.avgProfitMarginPct < 0 || summary.totalGrossProfitValue < 0 ? 'text-rose-400' : 'text-emerald-400'
+                }`}>
                   {summary.avgProfitMarginPct.toFixed(2).replace('.', ',')}%
                 </p>
               </div>
-              <p className="text-[10px] text-zinc-500 font-medium truncate">
+              <p className={`text-[10px] font-medium truncate ${
+                summary.totalGrossProfitValue < 0 ? 'text-rose-400/90' : 'text-zinc-500'
+              }`}>
                 {formatCurrency(summary.totalGrossProfitValue)}
               </p>
             </div>
