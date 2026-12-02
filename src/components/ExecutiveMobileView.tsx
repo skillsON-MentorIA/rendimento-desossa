@@ -390,7 +390,7 @@ export const ExecutiveMobileView: React.FC<ExecutiveMobileViewProps> = ({ onBack
       )}
 
       {/* a) Top Header Simplificado */}
-      <header className="sticky top-0 z-30 bg-black/95 backdrop-blur-md border-b border-zinc-800 px-4 py-3 shadow-md print:static print:bg-white print:border-b-2 print:border-black print:px-0">
+      <header className={`sticky top-0 z-30 bg-black/95 backdrop-blur-md border-b border-zinc-800 px-4 py-3 shadow-md print:static print:bg-white print:border-b-2 print:border-black print:px-0 ${showLandscapeReportModal ? 'print:hidden' : ''}`}>
         <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
           {/* Logo BH Foods & Título da Tela Proporcional e Discreto */}
           <div className="flex items-center gap-2.5">
@@ -448,7 +448,7 @@ export const ExecutiveMobileView: React.FC<ExecutiveMobileViewProps> = ({ onBack
       </header>
 
       {/* Main Container - Mobile Centered Cockpit */}
-      <main className="max-w-2xl mx-auto w-full px-3 sm:px-4 py-4 space-y-4">
+      <main className={`max-w-2xl mx-auto w-full px-3 sm:px-4 py-4 space-y-4 ${showLandscapeReportModal ? 'print:hidden' : ''}`}>
         {/* Printable Filter Banner */}
         <div className="hidden print:flex items-center justify-between bg-slate-100 border border-slate-300 p-2.5 rounded-lg text-xs font-bold text-slate-800">
           <div>
@@ -1269,7 +1269,7 @@ export const ExecutiveMobileView: React.FC<ExecutiveMobileViewProps> = ({ onBack
 
       {/* Modal One Page Report Mensal */}
       {showLandscapeReportModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md overflow-y-auto p-2 sm:p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md overflow-y-auto p-2 sm:p-4 animate-in fade-in print:static print:inset-auto print:bg-white print:p-0 print:overflow-visible">
           <div className="max-w-[1440px] mx-auto mb-2 flex justify-between items-center print:hidden bg-zinc-900 border border-zinc-700 px-4 py-2 rounded-xl text-white">
             <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-2">
               <span>📄</span> One Page Report Mensal • Visualização e Impressão

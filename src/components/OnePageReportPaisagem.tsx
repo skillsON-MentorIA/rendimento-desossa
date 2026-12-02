@@ -19,7 +19,7 @@ import {
   Loader2
 } from 'lucide-react';
 import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
+import html2canvas from 'html2canvas-pro';
 import { useApp } from '../context/AppContext';
 import { ProductionRecord, CutType } from '../types';
 import {
@@ -272,11 +272,32 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
     setIsDownloading(true);
     try {
       const canvas = await html2canvas(sheet, {
-        scale: 2, // 2x para nitidez cristalina
+        scale: 2,
         useCORS: true,
         logging: false,
         backgroundColor: '#ffffff',
-        windowWidth: 1440,
+        windowWidth: 1360,
+        onclone: (clonedDoc) => {
+          const clonedSheet = clonedDoc.getElementById('opr-mensal-sheet');
+          if (clonedSheet) {
+            clonedSheet.style.width = '1280px';
+            clonedSheet.style.maxWidth = '1280px';
+            clonedSheet.style.margin = '0';
+            clonedSheet.style.boxShadow = 'none';
+            clonedSheet.style.borderRadius = '0';
+          }
+          clonedDoc.querySelectorAll('.print-grid-2').forEach((el) => {
+            (el as HTMLElement).style.display = 'grid';
+            (el as HTMLElement).style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
+          });
+          clonedDoc.querySelectorAll('.print-grid-4').forEach((el) => {
+            (el as HTMLElement).style.display = 'grid';
+            (el as HTMLElement).style.gridTemplateColumns = 'repeat(4, minmax(0, 1fr))';
+          });
+          clonedDoc.querySelectorAll('.opr-header-badge').forEach((el) => {
+            (el as HTMLElement).style.display = 'block';
+          });
+        },
       });
 
       const imgData = canvas.toDataURL('image/jpeg', 0.96);
@@ -288,11 +309,16 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
 
       const pdfWidth = 297;
       const pdfHeight = 210;
-      const margin = 3.5;
-      const renderWidth = pdfWidth - margin * 2;
-      const renderHeight = (canvas.height * renderWidth) / canvas.width;
+      const margin = 4;
+      const maxWidth = pdfWidth - margin * 2;
+      const maxHeight = pdfHeight - margin * 2;
+      const scaleRatio = Math.min(maxWidth / canvas.width, maxHeight / canvas.height);
+      const renderWidth = canvas.width * scaleRatio;
+      const renderHeight = canvas.height * scaleRatio;
+      const offsetX = (pdfWidth - renderWidth) / 2;
+      const offsetY = (pdfHeight - renderHeight) / 2;
 
-      pdf.addImage(imgData, 'JPEG', margin, margin, renderWidth, Math.min(renderHeight, pdfHeight - margin * 2));
+      pdf.addImage(imgData, 'JPEG', offsetX, offsetY, renderWidth, renderHeight);
       const cleanMonth = monthFormattedName.replace(/[^a-zA-Z0-9]/g, '_');
       pdf.save(`OPR_MENSAL_BH_FOODS_${cleanMonth}.pdf`);
     } catch (err) {
@@ -310,8 +336,8 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
         dangerouslySetInnerHTML={{
           __html: `
             @page {
-              size: A4 landscape !important;
-              margin: 4mm !important;
+              size: A4 landscape;
+              margin: 4mm;
             }
             @media print {
               html, body, #root, .min-h-screen, main {
@@ -323,6 +349,8 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
                 margin: 0 !important;
                 padding: 0 !important;
                 width: 100% !important;
+                height: auto !important;
+                min-height: 0 !important;
                 overflow: visible !important;
               }
               .one-page-landscape-sheet {
@@ -332,20 +360,58 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
                 width: 100% !important;
                 max-width: 100% !important;
                 height: auto !important;
-                min-height: auto !important;
-                margin: 0 auto !important;
-                padding: 3mm 4mm !important;
+                min-height: 0 !important;
+                margin: 0 !important;
+                padding: 2.5mm 3.5mm !important;
                 box-sizing: border-box !important;
                 overflow: visible !important;
                 background: #ffffff !important;
+                page-break-before: avoid !important;
                 page-break-after: avoid !important;
                 page-break-inside: avoid !important;
+                break-before: avoid !important;
+                break-after: avoid !important;
                 break-inside: avoid !important;
               }
               .print-grid-2 {
                 display: grid !important;
                 grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-                gap: 8px !important;
+                gap: 6px !important;
+              }
+              .print-grid-4 {
+                display: grid !important;
+                grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+                gap: 5px !important;
+              }
+              .opr-print-header {
+                padding-bottom: 5px !important;
+                margin-bottom: 6px !important;
+              }
+              .opr-print-section {
+                margin-bottom: 6px !important;
+              }
+              .opr-print-box {
+                padding: 6px 8px !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+              }
+              .opr-print-box-head {
+                padding-bottom: 4px !important;
+                margin-bottom: 5px !important;
+              }
+              .opr-print-kpi {
+                padding: 4px 5px !important;
+              }
+              .opr-print-table th,
+              .opr-print-table td {
+                padding: 5px 8px !important;
+                font-size: 10.5px !important;
+              }
+              .opr-print-mass {
+                padding: 7px 10px !important;
+              }
+              .opr-print-footer {
+                padding-top: 5px !important;
               }
             }
           `
@@ -455,7 +521,7 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
       <div id="opr-mensal-sheet" className="max-w-[1440px] mx-auto bg-white rounded-2xl shadow-xl border border-slate-300 p-4 one-page-landscape-sheet flex flex-col justify-between">
         
         {/* 1) CABEÇALHO CORPORATIVO BH FOODS (MANTIDO) */}
-        <header className="border-b-2 border-slate-800 pb-2 mb-2 flex items-center justify-between gap-4">
+        <header className="border-b-2 border-slate-800 pb-2 mb-2 opr-print-header flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="h-10 px-2.5 py-0.5 bg-white rounded-lg border border-slate-200 flex items-center justify-center shadow-xs">
               <img src="/bh_foods_logo.png" alt="BH Foods" className="h-8 w-auto object-contain" />
@@ -483,7 +549,7 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
               </span>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 shadow-2xs hidden sm:block">
+            <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 shadow-2xs hidden sm:block print:block opr-header-badge">
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block leading-none">
                 Lotes Catalogados
               </span>
@@ -492,7 +558,7 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
               </span>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 shadow-2xs hidden sm:block text-left">
+            <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 shadow-2xs hidden sm:block print:block opr-header-badge text-left">
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block leading-none">
                 Emissão
               </span>
@@ -512,7 +578,7 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
             - BOX 4: SUÍNO (SU)
             Dispostos em uma grade 2x2 com alta densidade e clareza analítica
            ========================================================================= */}
-        <section className="mb-2">
+        <section className="mb-2 opr-print-section">
           <div className="flex items-center justify-between mb-1">
             <span className="text-[10px] font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-600 inline-block"></span>
@@ -523,16 +589,16 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 print-grid-2 gap-2">
             {cutTypesSummary.map((cut) => {
               const hasData = cut.lotes > 0;
               return (
                 <div
                   key={cut.key}
-                  className={`bg-white rounded-xl border border-slate-300 shadow-2xs p-2.5 flex flex-col justify-between ${cut.borderAccent}`}
+                  className={`bg-white rounded-xl border border-slate-300 shadow-2xs p-2.5 opr-print-box flex flex-col justify-between ${cut.borderAccent}`}
                 >
                   {/* Cabeçalho do Box do Tipo de Carne */}
-                  <div className="flex items-center justify-between pb-1.5 border-b border-slate-200 mb-1.5">
+                  <div className="flex items-center justify-between pb-1.5 border-b border-slate-200 mb-1.5 opr-print-box-head">
                     <div className="flex items-center gap-2">
                       <span className="text-base">{cut.icon}</span>
                       <div>
@@ -556,9 +622,9 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
                   </div>
 
                   {/* Grade Interna de Indicadores Estratégicos (Igual à versão Mobile) */}
-                  <div className="grid grid-cols-4 gap-1.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 print:grid-cols-4 print-grid-4 gap-1.5">
                     {/* 1. Entrada (Kg) */}
-                    <div className="bg-slate-50 p-1.5 rounded-lg border border-slate-200">
+                    <div className="bg-slate-50 p-1.5 opr-print-kpi rounded-lg border border-slate-200">
                       <span className="text-[8px] font-bold uppercase text-slate-500 block leading-tight">
                         1. Entrada (Kg)
                       </span>
@@ -569,7 +635,7 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
                     </div>
 
                     {/* 2. Qtd. Peças / Peso Médio */}
-                    <div className="bg-slate-50 p-1.5 rounded-lg border border-slate-200">
+                    <div className="bg-slate-50 p-1.5 opr-print-kpi rounded-lg border border-slate-200">
                       <span className="text-[8px] font-bold uppercase text-slate-500 block leading-tight">
                         2. Qtd. Peças
                       </span>
@@ -582,7 +648,7 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
                     </div>
 
                     {/* 3. Saída (Kg) */}
-                    <div className="bg-slate-50 p-1.5 rounded-lg border border-slate-200">
+                    <div className="bg-slate-50 p-1.5 opr-print-kpi rounded-lg border border-slate-200">
                       <span className="text-[8px] font-bold uppercase text-slate-500 block leading-tight">
                         3. Saída (Kg)
                       </span>
@@ -593,7 +659,7 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
                     </div>
 
                     {/* 4. Rendimento Desossa (%) */}
-                    <div className="bg-emerald-50/90 p-1.5 rounded-lg border border-emerald-300">
+                    <div className="bg-emerald-50/90 p-1.5 opr-print-kpi rounded-lg border border-emerald-300">
                       <div className="flex items-center justify-between">
                         <span className="text-[8px] font-black uppercase text-emerald-900 leading-tight">
                           4. Rendimento
@@ -607,7 +673,7 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
                     </div>
 
                     {/* 5. Sub Produtos */}
-                    <div className="bg-slate-50 p-1.5 rounded-lg border border-slate-200">
+                    <div className="bg-slate-50 p-1.5 opr-print-kpi rounded-lg border border-slate-200">
                       <span className="text-[8px] font-bold uppercase text-slate-500 block leading-tight">
                         5. Sub Produtos
                       </span>
@@ -620,7 +686,7 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
                     </div>
 
                     {/* 6. Perda / Quebra */}
-                    <div className={`p-1.5 rounded-lg border ${
+                    <div className={`p-1.5 opr-print-kpi rounded-lg border ${
                       hasData && cut.quebraPct > 1.0 ? 'bg-rose-50 border-rose-300' : 'bg-slate-50 border-slate-200'
                     }`}>
                       <div className="flex items-center justify-between">
@@ -644,7 +710,7 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
                     </div>
 
                     {/* 7. Produtividade */}
-                    <div className="bg-slate-50 p-1.5 rounded-lg border border-slate-200">
+                    <div className="bg-slate-50 p-1.5 opr-print-kpi rounded-lg border border-slate-200">
                       <span className="text-[8px] font-bold uppercase text-slate-500 block leading-tight">
                         7. Produtiv.
                       </span>
@@ -655,7 +721,7 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
                     </div>
 
                     {/* 8. Peso Médio Unitário */}
-                    <div className="bg-slate-50 p-1.5 rounded-lg border border-slate-200">
+                    <div className="bg-slate-50 p-1.5 opr-print-kpi rounded-lg border border-slate-200">
                       <span className="text-[8px] font-bold uppercase text-slate-500 block leading-tight">
                         8. Peso Médio
                       </span>
@@ -680,7 +746,7 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
             - % DO TOTAL
             E ao lado o Gráfico de BALANÇO DE MASSA & SUB PRODUTOS com Rendimento Global
            ========================================================================= */}
-        <section className="mb-2">
+        <section className="mb-2 opr-print-section">
           <div className="flex items-center justify-between mb-1">
             <span className="text-[10px] font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-rose-700 inline-block"></span>
@@ -694,7 +760,7 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 print-grid-2 gap-3 items-stretch">
             {/* Tabela de 4 colunas estritas */}
             <div className="col-span-1 print:col-span-1 overflow-hidden border border-slate-300 rounded-xl shadow-2xs flex flex-col justify-between bg-white">
-              <table className="w-full text-xs text-left border-collapse">
+              <table className="w-full text-xs text-left border-collapse opr-print-table">
                 <thead>
                   <tr className="bg-slate-900 text-white font-black uppercase tracking-wider text-[9px]">
                     <th className="py-2 px-3">TIPO DE DESOSSA</th>
@@ -743,7 +809,7 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
             </div>
 
             {/* Painel Lateral: BALANÇO DE MASSA & SUB PRODUTOS (CONFORME SOLICITADO NO ANEXO) */}
-            <div className="col-span-1 print:col-span-1 bg-white border border-slate-300 rounded-xl p-3 sm:p-3.5 flex flex-col justify-between shadow-2xs">
+            <div className="col-span-1 print:col-span-1 bg-white border border-slate-300 rounded-xl p-3 sm:p-3.5 opr-print-mass flex flex-col justify-between shadow-2xs">
               {/* Cabeçalho do Balanço de Massa */}
               <div className="flex items-start justify-between pb-1.5 border-b border-slate-100">
                 <div>
@@ -760,7 +826,7 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
               </div>
 
               {/* 4 Linhas com Barras de Progresso Idênticas ao Anexo */}
-              <div className="space-y-2 py-1.5">
+              <div className="space-y-1.5 py-1">
                 {/* 1. Cortes Vendáveis */}
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-[10px]">
@@ -857,7 +923,7 @@ export const OnePageReportPaisagem: React.FC<OnePageReportPaisagemProps> = ({
         {/* =========================================================================
             RODAPÉ OFICIAL (SEM CAMPOS DE ASSINATURA, CONFORME SOLICITADO)
            ========================================================================= */}
-        <footer className="pt-2 border-t border-slate-300 flex items-center justify-between text-[10px] text-slate-500">
+        <footer className="pt-2 opr-print-footer border-t border-slate-300 flex items-center justify-between text-[10px] text-slate-500">
           <div className="flex items-center gap-2">
             <span className="font-bold text-slate-800">BH Foods Comércio e Indústria Ltda</span>
             <span>•</span>
